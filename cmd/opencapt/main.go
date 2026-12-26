@@ -31,21 +31,24 @@ func nativeResult(code C.int, message *C.CaptMessage, out io.Writer) error {
 }
 
 var nativeRevision = "unknown"
+var appVersion = "0.1.0-dev"
 
 func run(args []string, out io.Writer) error {
-	usage := errors.New("usage: opencapt version | devices | status | print [--dry-run] <page.pbm> | serve [--dry-run]")
+	usage := errors.New("usage: opencapt version | devices | status | print [--dry-run] <page.pbm> | serve [--dry-run] | service")
 	if len(args) == 0 || (args[0] != "print" && args[0] != "serve" && len(args) != 1) {
 		return usage
 	}
 	var message C.CaptMessage
 	switch args[0] {
 	case "version":
-		_, err := fmt.Fprintf(out, "OpenCAPT 0.1.0-dev (native %s)\n", nativeRevision)
+		_, err := fmt.Fprintf(out, "OpenCAPT %s (native %s)\n", appVersion, nativeRevision)
 		return err
 	case "devices":
 		return nativeResult(C.capt_devices(&message), &message, out)
 	case "status":
 		return nativeResult(C.capt_status(&message), &message, out)
+	case "service":
+		return runWindowsService()
 	case "serve":
 		flags := flag.NewFlagSet("serve", flag.ContinueOnError)
 		dryRun := flags.Bool("dry-run", false, "validate jobs without printing")

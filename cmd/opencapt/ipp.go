@@ -45,15 +45,20 @@ type ippPrinter struct {
 	nextID, active int
 	send           func([]pbmPage, func() bool, func(int)) error
 	start          time.Time
+	stopping       bool
 }
 
-func serveIPP(send func([]pbmPage, func() bool, func(int)) error) error {
+func newIPPServer(send func([]pbmPage, func() bool, func(int)) error) (*http.Server, *ippPrinter) {
 	p := &ippPrinter{jobs: make(map[int]*ippJob), send: send, start: time.Now()}
-	server := http.Server{
+	return &http.Server{
 		Addr: ippAddr, Handler: p, ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 120 * time.Second, WriteTimeout: 125 * time.Second, IdleTimeout: 15 * time.Second,
 		MaxHeaderBytes: 16 << 10,
-	}
+	}, p
+}
+
+func serveIPP(send func([]pbmPage, func() bool, func(int)) error) error {
+	server, _ := newIPPServer(send)
 	log.Printf("IPP ready at http://%s%s", ippAddr, ippPath)
 	return server.ListenAndServe()
 }
@@ -189,6 +194,9 @@ func (p *ippPrinter) handleIPP(req, res *ipp.Message, body *bufio.Reader) ipp.St
 			job.state = jobCanceled
 		}
 	case ipp.OpPrintJob, ipp.OpCreateJob, ipp.OpSendDocument:
+		if p.stopping {
+			return ipp.StatusErrorNotAcceptingJobs
+		}
 		if p.active != 0 {
 			return ipp.StatusErrorBusy
 		}
@@ -336,7 +344,7 @@ func (p *ippPrinter) printerAttributes() ipp.Attributes {
 		textAttr("printer-device-id", ipp.TagText, "MFG:Canon;MDL:LBP-810;CMD:PWGRaster;CLS:PRINTER;"),
 		intAttr("printer-state", ipp.TagEnum, state),
 		textAttr("printer-state-reasons", ipp.TagKeyword, "none"),
-		ipp.MakeAttribute("printer-is-accepting-jobs", ipp.TagBoolean, ipp.Boolean(true)),
+		ipp.MakeAttribute("printer-is-accepting-jobs", ipp.TagBoolean, ipp.Boolean(!p.stopping)),
 		ipp.MakeAttribute("multiple-document-jobs-supported", ipp.TagBoolean, ipp.Boolean(false)),
 		intAttr("queued-job-count", ipp.TagInteger, jobs),
 		intAttr("printer-up-time", ipp.TagInteger, int(time.Since(p.start).Seconds())+1),

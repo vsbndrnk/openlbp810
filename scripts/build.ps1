@@ -1,3 +1,5 @@
+param([ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$')][string]$Version = '0.1.0-dev')
+
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $env:PATH = "$env:PATH;$([Environment]::GetEnvironmentVariable('Path', 'User'));$([Environment]::GetEnvironmentVariable('Path', 'Machine'))"
@@ -25,7 +27,7 @@ try {
     # Include the static archives in Go's link cache key.
     $bridgeHash = (Get-FileHash 'build/native/libopencapt_native.a').Hash
     $libcaptHash = (Get-FileHash 'build/native/libcapt.a').Hash
-    $linkFlags = "-X main.nativeRevision=$($bridgeHash.Substring(0, 16))-$($libcaptHash.Substring(0, 16))"
+    $linkFlags = "-X main.appVersion=$Version -X main.nativeRevision=$($bridgeHash.Substring(0, 16))-$($libcaptHash.Substring(0, 16))"
     Invoke-BuildCommand go @('test', '-mod=readonly', '-ldflags', $linkFlags, './cmd/...')
     Invoke-BuildCommand go @('build', '-mod=readonly', '-trimpath', '-ldflags', $linkFlags, '-o', 'build/opencapt.exe', './cmd/opencapt')
 } finally {
