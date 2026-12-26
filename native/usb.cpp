@@ -70,9 +70,9 @@ std::vector<std::wstring> find_lbp810() {
     return found;
 }
 
-UsbStreambuf::UsbStreambuf(const std::wstring& path)
+UsbStreambuf::UsbStreambuf(const std::wstring& path, DWORD timeout_ms)
     : device_(CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, 0,
-                          nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr)) {
+                          nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr)), timeout_ms_(timeout_ms) {
     if (device_ == INVALID_HANDLE_VALUE) fail("CreateFileW for LBP-810");
 }
 
@@ -90,7 +90,7 @@ DWORD UsbStreambuf::transfer(bool writing, void* data, DWORD size) {
     if (!done) {
         const DWORD error = GetLastError();
         if (error != ERROR_IO_PENDING) fail(writing ? "USB write" : "USB read", error);
-        const DWORD wait = WaitForSingleObject(event.value, 5000);
+        const DWORD wait = WaitForSingleObject(event.value, timeout_ms_);
         if (wait != WAIT_OBJECT_0) {
             const DWORD wait_error = wait == WAIT_TIMEOUT ? ERROR_TIMEOUT : GetLastError();
             CancelIoEx(device_, &operation);

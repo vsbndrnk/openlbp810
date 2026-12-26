@@ -14,6 +14,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"sync"
 	"time"
 	"unsafe"
 )
@@ -31,7 +32,7 @@ func nativeResult(code C.int, message *C.CaptMessage, out io.Writer) error {
 }
 
 var nativeRevision = "unknown"
-var appVersion = "0.1.1-dev"
+var appVersion = "0.1.2-dev"
 
 func run(args []string, out io.Writer) error {
 	usage := errors.New("usage: opencapt version | devices | status | print [--dry-run] <page.pbm> | serve [--dry-run] | service")
@@ -99,6 +100,7 @@ func sendPage(page pbmPage, dryRun bool, out io.Writer) error {
 }
 
 var errPrintCanceled = errors.New("print job canceled")
+var printerUSB sync.Mutex
 
 func sendDocument(pages []pbmPage, dryRun bool, out io.Writer, canceled func() bool, progress func(int)) error {
 	if canceled() {
@@ -115,6 +117,12 @@ func sendDocument(pages []pbmPage, dryRun bool, out io.Writer, canceled func() b
 			progress(i + 1)
 		}
 		return nil
+	}
+
+	printerUSB.Lock()
+	defer printerUSB.Unlock()
+	if canceled() {
+		return errPrintCanceled
 	}
 
 	var message C.CaptMessage
@@ -155,6 +163,39 @@ func sendDocument(pages []pbmPage, dryRun bool, out io.Writer, canceled func() b
 		return errPrintCanceled
 	}
 	return nil
+}
+
+func readDeviceStatus() deviceStatus {
+	if printerUSB.TryLock() {
+		C.capt_refresh_snapshot()
+		printerUSB.Unlock()
+	}
+	snapshot := C.capt_read_snapshot()
+	state := "unknown"
+	switch snapshot.state {
+	case C.CAPT_MONITOR_READY:
+		state = "ready"
+	case C.CAPT_MONITOR_PRINTING:
+		state = "printing"
+	case C.CAPT_MONITOR_WAITING:
+		state = "waiting"
+	case C.CAPT_MONITOR_JAM:
+		state = "jam"
+	case C.CAPT_MONITOR_NO_PAPER:
+		state = "no-paper"
+	case C.CAPT_MONITOR_COVER:
+		state = "cover-open"
+	case C.CAPT_MONITOR_NO_CARTRIDGE:
+		state = "no-cartridge"
+	case C.CAPT_MONITOR_OFFLINE:
+		state = "offline"
+	case C.CAPT_MONITOR_ERROR:
+		state = "error"
+	}
+	return deviceStatus{
+		State: state, Paper: int(snapshot.paper),
+		documentActive: snapshot.document_active != 0, confirmed: int(snapshot.confirmed),
+	}
 }
 
 func nativeWaitReason(code C.int) string {

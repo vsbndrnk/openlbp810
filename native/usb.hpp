@@ -11,7 +11,7 @@ std::vector<std::wstring> find_lbp810();
 
 class UsbStreambuf final : public std::streambuf {
 public:
-    explicit UsbStreambuf(const std::wstring& path);
+    explicit UsbStreambuf(const std::wstring& path, DWORD timeout_ms = 5000);
     ~UsbStreambuf() override;
     UsbStreambuf(const UsbStreambuf&) = delete;
     UsbStreambuf& operator=(const UsbStreambuf&) = delete;
@@ -28,6 +28,7 @@ protected:
 private:
     DWORD transfer(bool writing, void* data, DWORD size);
     HANDLE device_;
+    DWORD timeout_ms_;
     std::exception_ptr read_error_;
     std::vector<char> output_;
     char input_[4096]{};

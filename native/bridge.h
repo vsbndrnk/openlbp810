@@ -21,6 +21,20 @@ enum {
 
 int capt_devices(CaptMessage* result);
 int capt_status(CaptMessage* result);
+enum {
+    CAPT_MONITOR_UNKNOWN, CAPT_MONITOR_READY, CAPT_MONITOR_PRINTING,
+    CAPT_MONITOR_WAITING, CAPT_MONITOR_JAM, CAPT_MONITOR_NO_PAPER,
+    CAPT_MONITOR_COVER, CAPT_MONITOR_NO_CARTRIDGE,
+    CAPT_MONITOR_OFFLINE, CAPT_MONITOR_ERROR,
+};
+typedef struct {
+    int state;
+    int paper; // -1 when availability is unknown
+    int document_active;
+    uint32_t confirmed;
+} CaptSnapshot;
+void capt_refresh_snapshot(void);
+CaptSnapshot capt_read_snapshot(void);
 int capt_check_raster(const uint8_t* raster, size_t size, uint32_t width,
                       uint32_t height, size_t* compressed, CaptMessage* result);
 int capt_print(const uint8_t* raster, size_t size, uint32_t width,

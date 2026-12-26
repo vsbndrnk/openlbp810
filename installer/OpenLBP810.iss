@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "0.1.1"
+  #define AppVersion "0.1.2"
 #endif
 
 [Setup]
@@ -41,6 +41,7 @@ english.ReadyTitle=Ready to install OpenLBP 810
 english.ReadyText=Setup will start the OpenLBP 810 service and add the Canon LBP-810 to Windows using the built-in Microsoft IPP Class Driver.
 english.FinishText=Choose Canon LBP-810 (OpenLBP 810) in your application's Print dialog.
 english.OpenPrinters=Open Printers & scanners
+english.OpenMonitor=Open the printer monitor
 english.Busy=OpenLBP 810 has jobs in the Windows print queue. Let them finish before continuing.
 english.PortInUse=Another program is using OpenLBP 810's local port 18631.
 english.SetupFailed=OpenLBP 810 files were installed, but Windows printer setup did not finish.
@@ -53,6 +54,7 @@ russian.ReadyTitle=Готово к установке OpenLBP 810
 russian.ReadyText=Мастер запустит службу OpenLBP 810 и добавит Canon LBP-810 в Windows через встроенный драйвер Microsoft IPP Class Driver.
 russian.FinishText=Выберите Canon LBP-810 (OpenLBP 810) в диалоге печати приложения.
 russian.OpenPrinters=Открыть «Принтеры и сканеры»
+russian.OpenMonitor=Открыть окно состояния принтера
 russian.Busy=В очереди OpenLBP 810 есть задания. Дождитесь окончания печати и продолжите.
 russian.PortInUse=Локальный порт OpenLBP 810 18631 занят другой программой.
 russian.SetupFailed=Файлы OpenLBP 810 установлены, но Windows не завершила настройку принтера.
@@ -62,16 +64,19 @@ russian.Conflict=Служба или принтер с именем OpenLBP 810 
 
 [Files]
 Source: "..\build\opencapt.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\build\OpenLBP810-Monitor.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\build\installer-assets\setup.ico"; DestDir: "{app}"; DestName: "OpenLBP810.ico"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}\licenses"; DestName: "OpenLBP810-LICENSE.txt"; Flags: ignoreversion
 Source: "THIRD-PARTY-NOTICES.md"; DestDir: "{app}\licenses"; Flags: ignoreversion
 Source: "..\build\installer-assets\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
 
 [Icons]
+Name: "{group}\OpenLBP 810"; Filename: "{app}\OpenLBP810-Monitor.exe"
 Name: "{group}\Canon LBP-810"; Filename: "{win}\explorer.exe"; Parameters: "ms-settings:printers"; IconFilename: "{app}\OpenLBP810.ico"
 Name: "{group}\{cm:UninstallProgram,OpenLBP 810}"; Filename: "{uninstallexe}"
 
 [Run]
+Filename: "{app}\OpenLBP810-Monitor.exe"; Description: "{cm:OpenMonitor}"; Flags: postinstall skipifsilent nowait runasoriginaluser; Check: SetupSucceeded
 Filename: "ms-settings:printers"; Description: "{cm:OpenPrinters}"; Flags: shellexec postinstall skipifsilent unchecked; Check: SetupSucceeded
 
 [UninstallDelete]

@@ -1,5 +1,5 @@
 param(
-    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version = '0.1.1',
+    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version = '0.1.2',
     [string]$InnoCompiler,
     [string]$Python
 )
@@ -37,6 +37,7 @@ try {
     [IO.Directory]::CreateDirectory($notices) | Out-Null
     & $Python (Join-Path $root 'installer/branding.py') $assets
     if ($LASTEXITCODE -ne 0) { throw 'Wizard artwork generation failed. Install Pillow for the selected Python.' }
+    & (Join-Path $PSScriptRoot 'build-gui.ps1') -Version $Version
 
     $goRoot = go env GOROOT
     if ($LASTEXITCODE -ne 0) { throw 'Unable to find the Go runtime license' }

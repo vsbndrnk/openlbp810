@@ -4,11 +4,13 @@
 #include "libcapt/BasicCaptPrinter.hpp"
 #include "libcapt/Compression/Decoder/DecoderStreambuf.hpp"
 #include "libcapt/Compression/ScoaStreambuf.hpp"
+#include "libcapt/Protocol/ProtocolError.hpp"
 
 #include <chrono>
 #include <cstdio>
 #include <iterator>
 #include <memory>
+#include <mutex>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -26,6 +28,47 @@ struct Deadline {
 struct PrinterWait : std::runtime_error {
     int code;
     PrinterWait(int code, const std::string& message) : std::runtime_error(message), code(code) {}
+};
+
+std::mutex snapshot_mutex;
+CaptSnapshot snapshot{CAPT_MONITOR_UNKNOWN, -1, 0, 0};
+
+int monitor_state(const Capt::ExtendedStatus& status) {
+    if ((status.Engine & Capt::JAM) != 0) return CAPT_MONITOR_JAM;
+    if ((status.Engine & Capt::DOOR_OPEN) != 0) return CAPT_MONITOR_COVER;
+    if ((status.Engine & Capt::NO_CARTRIDGE) != 0) return CAPT_MONITOR_NO_CARTRIDGE;
+    if ((status.Engine & Capt::NO_PRINT_PAPER) != 0) return CAPT_MONITOR_NO_PAPER;
+    if (status.ServiceCall() || status.VideoDataError()) return CAPT_MONITOR_ERROR;
+    if (status.IsPrinting()) return CAPT_MONITOR_PRINTING;
+    return status.Ready() && !status.UnitReserved() ? CAPT_MONITOR_READY : CAPT_MONITOR_WAITING;
+}
+
+void observe_status(const Capt::ExtendedStatus& status) {
+    std::lock_guard lock(snapshot_mutex);
+    snapshot.state = monitor_state(status);
+    snapshot.paper = status.CheckSlotPaper(0) ? 1 : 0;
+}
+
+void observe_disconnect() {
+    std::lock_guard lock(snapshot_mutex);
+    snapshot.state = CAPT_MONITOR_OFFLINE;
+    snapshot.paper = -1;
+}
+
+void observe_document(bool active) {
+    std::lock_guard lock(snapshot_mutex);
+    snapshot.document_active = active;
+    snapshot.confirmed = 0;
+}
+
+class ObservedPrinter : public Capt::BasicCaptPrinter<Deadline> {
+public:
+    using BasicCaptPrinter::BasicCaptPrinter;
+    Capt::ExtendedStatus GetStatus() override {
+        auto status = BasicCaptPrinter::GetStatus();
+        observe_status(status);
+        return status;
+    }
 };
 
 int waiting_reason(const Capt::ExtendedStatus& state) {
@@ -77,8 +120,8 @@ std::wstring single_printer() {
 }
 
 template<class Operation>
-std::string with_printer(Operation operation) {
-    UsbStreambuf usb(single_printer());
+std::string with_printer(Operation operation, DWORD timeout_ms = 5000) {
+    UsbStreambuf usb(single_printer(), timeout_ms);
     std::iostream stream(&usb);
     stream.exceptions(std::ios::badbit | std::ios::failbit);
     try {
@@ -95,7 +138,7 @@ std::string with_printer(Operation operation) {
 struct CaptPrintSession {
     UsbStreambuf usb{single_printer()};
     std::iostream stream{&usb};
-    Capt::BasicCaptPrinter<Deadline> printer{stream};
+    ObservedPrinter printer{stream};
     bool reserved = false;
     bool online = false;
     unsigned submitted = 0;
@@ -107,6 +150,7 @@ struct CaptPrintSession {
     ~CaptPrintSession() {
         try { if (online && stream.good()) printer.GoOffline(); } catch (...) {}
         try { if (reserved && stream.good()) printer.ReleaseUnit(); } catch (...) {}
+        observe_document(false);
     }
 
     static bool blocked(const Capt::ExtendedStatus& state) {
@@ -143,10 +187,15 @@ struct CaptPrintSession {
         block_size = printer.GetPrinterInfo().BlockSize;
         if (block_size == 0 || block_size > UINT16_MAX - 4)
             throw std::runtime_error("Invalid CAPT block size");
+        observe_document(true);
     }
 
     void update_confirmed(const Capt::ExtendedStatus& state) {
-        if (state.Printed <= submitted && state.Printed > confirmed) confirmed = state.Printed;
+        if (state.Printed <= submitted && state.Printed > confirmed) {
+            confirmed = state.Printed;
+            std::lock_guard lock(snapshot_mutex);
+            snapshot.confirmed = confirmed;
+        }
     }
 
     [[noreturn]] void state_error(const char* message, const Capt::ExtendedStatus& state) {
@@ -213,6 +262,26 @@ int capt_status(CaptMessage* result) {
             return text.str();
         });
     });
+}
+
+void capt_refresh_snapshot(void) {
+    try {
+        with_printer([](std::iostream& stream) {
+            observe_status(Capt::Protocol::PC_GET_EXTENDED_STATUS(stream));
+            return std::string{};
+        }, 800);
+    } catch (const Capt::ProtocolError&) {
+        std::lock_guard lock(snapshot_mutex);
+        snapshot.state = CAPT_MONITOR_ERROR;
+        snapshot.paper = -1;
+    } catch (...) {
+        observe_disconnect();
+    }
+}
+
+CaptSnapshot capt_read_snapshot(void) {
+    std::lock_guard lock(snapshot_mutex);
+    return snapshot;
 }
 
 int capt_check_raster(const uint8_t* raster, size_t size, uint32_t width,

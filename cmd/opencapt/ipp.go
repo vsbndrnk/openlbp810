@@ -42,6 +42,7 @@ type ippJob struct {
 	canceled    bool
 	cancel      chan struct{}
 	waitReason  string
+	errorDetail string
 }
 
 type queuedDocument struct {
@@ -66,10 +67,11 @@ type ippPrinter struct {
 	start          time.Time
 	stopping       bool
 	retryDelay     time.Duration
+	probe          func() deviceStatus
 }
 
 func newIPPServer(send func([]pbmPage, func() bool, func(int)) error) (*http.Server, *ippPrinter) {
-	p := &ippPrinter{jobs: make(map[int]*ippJob), send: send, start: time.Now(), retryDelay: 2 * time.Second}
+	p := &ippPrinter{jobs: make(map[int]*ippJob), send: send, start: time.Now(), retryDelay: 2 * time.Second, probe: readDeviceStatus}
 	return &http.Server{
 		Addr: ippAddr, Handler: p, ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 120 * time.Second, WriteTimeout: 125 * time.Second, IdleTimeout: 15 * time.Second,
@@ -116,6 +118,10 @@ func strAttr(attrs ipp.Attributes, name, fallback string) string {
 }
 
 func (p *ippPrinter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == statusPath {
+		p.serveStatus(w, r)
+		return
+	}
 	if r.URL.Path != ippPath {
 		http.NotFound(w, r)
 		return
@@ -361,6 +367,7 @@ func (p *ippPrinter) printJob(job *ippJob, pages []pbmPage) {
 	if err != nil {
 		log.Printf("Job %d stopped after %d confirmed pages: %v", job.id, job.done, err)
 		job.state = jobAborted
+		job.errorDetail = err.Error()
 		return
 	}
 	job.state = jobCompleted
