@@ -1,4 +1,4 @@
-param([ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version = '0.1.2')
+param([ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version = '0.1.8')
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -23,6 +23,6 @@ $options = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codep
     '/r:System.Net.Http.dll', '/r:System.Web.Extensions.dll',
     "/win32manifest:$(Join-Path $root 'gui/Monitor.manifest')", "/out:$exe")
 if (Test-Path -LiteralPath $icon -PathType Leaf) { $options += "/win32icon:$icon" }
-& $compiler @options (Join-Path $root 'gui/Monitor.cs') $versionFile
+& $compiler @options (Join-Path $root 'gui/Program.cs') (Join-Path $root 'gui/Monitor.cs') (Join-Path $root 'gui/MonitorLanguage.cs') $versionFile
 if ($LASTEXITCODE -ne 0) { throw 'The printer monitor build failed.' }
 Get-Item -LiteralPath $exe | Select-Object Name, Length

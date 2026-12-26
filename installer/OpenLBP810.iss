@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "0.1.2"
+  #define AppVersion "0.1.8"
 #endif
 
 [Setup]
@@ -39,9 +39,8 @@ english.WelcomeTitle=Set up OpenLBP 810
 english.WelcomeText=Print to the Canon LBP-810 from Chrome, Word, and other Windows apps.%n%nOpenLBP 810 runs in the background. You can connect the printer before or after setup.
 english.ReadyTitle=Ready to install OpenLBP 810
 english.ReadyText=Setup will start the OpenLBP 810 service and add the Canon LBP-810 to Windows using the built-in Microsoft IPP Class Driver.
-english.FinishText=Choose Canon LBP-810 (OpenLBP 810) in your application's Print dialog.
+english.FinishText=The OpenLBP 810 icon is in the Windows notification area. To print, choose your Canon LBP-810 queue in your app.
 english.OpenPrinters=Open Printers & scanners
-english.OpenMonitor=Open the printer monitor
 english.Busy=OpenLBP 810 has jobs in the Windows print queue. Let them finish before continuing.
 english.PortInUse=Another program is using OpenLBP 810's local port 18631.
 english.SetupFailed=OpenLBP 810 files were installed, but Windows printer setup did not finish.
@@ -52,9 +51,8 @@ russian.WelcomeTitle=Установка OpenLBP 810
 russian.WelcomeText=Печатайте на Canon LBP-810 из Chrome, Word и других приложений Windows.%n%nOpenLBP 810 работает в фоне. Принтер можно подключить до или после установки.
 russian.ReadyTitle=Готово к установке OpenLBP 810
 russian.ReadyText=Мастер запустит службу OpenLBP 810 и добавит Canon LBP-810 в Windows через встроенный драйвер Microsoft IPP Class Driver.
-russian.FinishText=Выберите Canon LBP-810 (OpenLBP 810) в диалоге печати приложения.
+russian.FinishText=Значок OpenLBP 810 находится в области уведомлений Windows. Для печати выберите очередь Canon LBP-810 в приложении.
 russian.OpenPrinters=Открыть «Принтеры и сканеры»
-russian.OpenMonitor=Открыть окно состояния принтера
 russian.Busy=В очереди OpenLBP 810 есть задания. Дождитесь окончания печати и продолжите.
 russian.PortInUse=Локальный порт OpenLBP 810 18631 занят другой программой.
 russian.SetupFailed=Файлы OpenLBP 810 установлены, но Windows не завершила настройку принтера.
@@ -71,12 +69,13 @@ Source: "THIRD-PARTY-NOTICES.md"; DestDir: "{app}\licenses"; Flags: ignoreversio
 Source: "..\build\installer-assets\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
 
 [Icons]
+Name: "{commonstartup}\OpenLBP 810"; Filename: "{app}\OpenLBP810-Monitor.exe"; Parameters: "--tray"
 Name: "{group}\OpenLBP 810"; Filename: "{app}\OpenLBP810-Monitor.exe"
 Name: "{group}\Canon LBP-810"; Filename: "{win}\explorer.exe"; Parameters: "ms-settings:printers"; IconFilename: "{app}\OpenLBP810.ico"
 Name: "{group}\{cm:UninstallProgram,OpenLBP 810}"; Filename: "{uninstallexe}"
 
 [Run]
-Filename: "{app}\OpenLBP810-Monitor.exe"; Description: "{cm:OpenMonitor}"; Flags: postinstall skipifsilent nowait runasoriginaluser; Check: SetupSucceeded
+Filename: "{app}\OpenLBP810-Monitor.exe"; Parameters: "--tray"; Flags: nowait runasoriginaluser; Check: SetupSucceeded
 Filename: "ms-settings:printers"; Description: "{cm:OpenPrinters}"; Flags: shellexec postinstall skipifsilent unchecked; Check: SetupSucceeded
 
 [UninstallDelete]
@@ -127,9 +126,10 @@ begin
     '$q=Get-Printer -Name $name -ErrorAction SilentlyContinue; ' +
     '$legacy=Get-Printer -Name ''Canon LBP-810 (OpenCAPT)'' -ErrorAction SilentlyContinue; ' +
     'if ($q -and $legacy) { exit 23 }; ' +
-    'foreach ($entry in @($q,$legacy)) { if ($entry) { ' +
-    'if ($entry.DriverName -ne ''Microsoft IPP Class Driver'') { exit 23 }; ' +
-    'if (Get-PrintJob -PrinterName $entry.Name) { exit 21 } } }; ';
+    '$queue=if ($q) { $q } else { $legacy }; ' +
+    'if ($queue) { ' +
+    'if ($queue.DriverName -ne ''Microsoft IPP Class Driver'') { exit 23 }; ' +
+    'if (Get-PrintJob -PrinterName $queue.Name) { exit 21 } }; ';
 end;
 
 function CheckService: String;
@@ -137,6 +137,13 @@ begin
   Result := '$service=Get-CimInstance Win32_Service -Filter (''Name='' + [char]39 + ''OpenCAPT'' + [char]39); ' +
     '$binary=[char]34 + ' + PSString(ExpandConstant('{app}\opencapt.exe')) +
     ' + [char]34 + '' service''; if ($service -and $service.PathName -ne $binary) { exit 23 }; ';
+end;
+
+function StopMonitor: String;
+begin
+  Result := 'Get-Process -Name OpenLBP810-Monitor -ErrorAction SilentlyContinue | ' +
+    'Where-Object Path -eq ' + PSString(ExpandConstant('{app}\OpenLBP810-Monitor.exe')) +
+    ' | ForEach-Object { Stop-Process -InputObject $_; Wait-Process -InputObject $_ -Timeout 8 }; ';
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -149,7 +156,7 @@ begin
     Result := CustomMessage('WrongFolder');
     Exit;
   end;
-  Code := RunPS(CheckQueue + CheckService +
+  Code := RunPS(CheckQueue + CheckService + StopMonitor +
     '$s=Get-Service -Name OpenCAPT -ErrorAction SilentlyContinue; ' +
     'if ($s -and $s.Status -ne ''Stopped'') { Stop-Service -Name OpenCAPT }; ' +
     '$connection=Get-NetTCPConnection -LocalPort 18631 -State Listen -ErrorAction SilentlyContinue; ' +
@@ -212,7 +219,7 @@ begin
     '$listen=Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 18631 -State Listen -ErrorAction SilentlyContinue; ' +
     'if ($listen.OwningProcess -eq $service.ProcessId -and $service.ProcessId -ne 0) { break }; Start-Sleep -Milliseconds 250 }; ' +
     'if ($listen.OwningProcess -ne $service.ProcessId -or $service.ProcessId -eq 0) { throw ''OpenCAPT IPP service did not start'' }; ' +
-    'if ($legacy) { Rename-Printer -Name $legacy.Name -NewName $name } elseif (!$q) { ' +
+    'if (!$queue) { ' +
     'Add-Printer -Name $name -IppURL ''http://127.0.0.1:18631/ipp/print''; ' +
     'Set-Content -LiteralPath ' + PSString(ExpandConstant('{app}\queue-owned')) + ' -Value $name }', Detail) <> 0 then
   begin
@@ -231,11 +238,11 @@ var
   Code: Integer;
   Detail: String;
 begin
-  Code := RunPS(CheckQueue + CheckService +
+  Code := RunPS(CheckQueue + CheckService + StopMonitor +
     '$s=Get-Service -Name OpenCAPT -ErrorAction SilentlyContinue; ' +
     'if ($s -and $s.Status -ne ''Stopped'') { Stop-Service -Name OpenCAPT }; ' +
-    'if (Test-Path -LiteralPath ' + PSString(ExpandConstant('{app}\queue-owned')) +
-    ') { if ($q) { Remove-Printer -Name $q.Name } elseif ($legacy) { Remove-Printer -Name $legacy.Name } }; ' +
+    'if ($queue -and (Test-Path -LiteralPath ' + PSString(ExpandConstant('{app}\queue-owned')) +
+    ')) { Remove-Printer -Name $queue.Name }; ' +
     'if ($s) { sc.exe delete OpenCAPT | Out-Null; if ($LASTEXITCODE -ne 0) { throw ''OpenCAPT service deletion failed'' } }', Detail);
   Result := Code = 0;
   if Code = 21 then

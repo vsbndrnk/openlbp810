@@ -144,6 +144,7 @@ struct CaptPrintSession {
     unsigned submitted = 0;
     unsigned confirmed = 0;
     size_t block_size = 0;
+    Deadline page_deadline;
 
     CaptPrintSession() { stream.exceptions(std::ios::badbit | std::ios::failbit); }
 
@@ -204,20 +205,22 @@ struct CaptPrintSession {
         throw std::runtime_error(error.str());
     }
 
-    void send(const uint8_t* raster, size_t size, uint32_t width, uint32_t height) {
-        const auto params = page_params(size, width, height);
-        const Deadline deadline{Clock::now() + 90s};
-        const auto ready = printer.WaitStatus(deadline, [this](const Capt::ExtendedStatus& state) {
+    void wait_page_slot() {
+        page_deadline = Deadline{Clock::now() + 90s};
+        const auto ready = printer.WaitStatus(page_deadline, [this](const Capt::ExtendedStatus& state) {
             update_confirmed(state);
             return blocked(state) || !state.Online() || (state.Ready() && state.Start == submitted);
         }, 100ms);
         if (!ready) throw std::runtime_error("Timed out waiting for the next CAPT page slot");
         if (blocked(*ready) || !ready->Online())
             state_error("Printer declined the next page", *ready);
+    }
 
+    void send(const uint8_t* raster, size_t size, uint32_t width, uint32_t height) {
+        const auto params = page_params(size, width, height);
         std::stringbuf input(std::string(reinterpret_cast<const char*>(raster), size), std::ios::in);
         Capt::Compression::ScoaStreambuf encoder(input, params.ImageLineSize, params.ImageLines);
-        if (!printer.WriteVideoData(deadline, params, encoder, block_size)) {
+        if (!printer.WriteVideoData(page_deadline, params, encoder, block_size)) {
             const auto state = printer.GetStatus();
             update_confirmed(state);
             state_error("Page outcome uncertain. Printer stopped accepting page data", state);
@@ -301,18 +304,6 @@ int capt_check_raster(const uint8_t* raster, size_t size, uint32_t width,
     });
 }
 
-int capt_print(const uint8_t* raster, size_t size, uint32_t width,
-               uint32_t height, CaptMessage* result) {
-    CaptPrintSession* session = nullptr;
-    int code = capt_begin_document(&session, result);
-    if (code) return code;
-    std::unique_ptr<CaptPrintSession> handle(session);
-    uint32_t confirmed = 0;
-    code = capt_send_page(session, raster, size, width, height, &confirmed, result);
-    if (code) return code;
-    return capt_finish_document(session, &confirmed, result);
-}
-
 int capt_begin_document(CaptPrintSession** session, CaptMessage* result) {
     return guarded(*result, [&] {
         try {
@@ -331,6 +322,16 @@ int capt_send_page(CaptPrintSession* session, const uint8_t* raster, size_t size
                    uint32_t width, uint32_t height, uint32_t* confirmed, CaptMessage* result) {
     int code = guarded(*result, [&] {
         try { session->send(raster, size, width, height); }
+        catch (const std::ios_base::failure&) { session->usb.check_error(); throw; }
+        return std::string{};
+    });
+    *confirmed = session->confirmed;
+    return code;
+}
+
+int capt_wait_page_slot(CaptPrintSession* session, uint32_t* confirmed, CaptMessage* result) {
+    int code = guarded(*result, [&] {
+        try { session->wait_page_slot(); }
         catch (const std::ios_base::failure&) { session->usb.check_error(); throw; }
         return std::string{};
     });

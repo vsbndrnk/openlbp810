@@ -37,10 +37,9 @@ void capt_refresh_snapshot(void);
 CaptSnapshot capt_read_snapshot(void);
 int capt_check_raster(const uint8_t* raster, size_t size, uint32_t width,
                       uint32_t height, size_t* compressed, CaptMessage* result);
-int capt_print(const uint8_t* raster, size_t size, uint32_t width,
-               uint32_t height, CaptMessage* result);
 typedef struct CaptPrintSession CaptPrintSession;
 int capt_begin_document(CaptPrintSession** session, CaptMessage* result);
+int capt_wait_page_slot(CaptPrintSession* session, uint32_t* confirmed, CaptMessage* result);
 int capt_send_page(CaptPrintSession* session, const uint8_t* raster, size_t size,
                    uint32_t width, uint32_t height, uint32_t* confirmed, CaptMessage* result);
 int capt_finish_document(CaptPrintSession* session, uint32_t* confirmed, CaptMessage* result);
