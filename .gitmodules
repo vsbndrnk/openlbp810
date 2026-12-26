@@ -1,0 +1,3 @@
+[submodule "vendor/libcapt"]
+	path = vendor/libcapt
+	url = https://github.com/darkvision77/libcapt.git
