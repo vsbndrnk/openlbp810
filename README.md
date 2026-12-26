@@ -1,4 +1,8 @@
-# OpenLBP 810
+# Canon LBP-810 driver for Windows 11 x64 | OpenLBP 810
+
+OpenLBP 810 is an open-source printing solution for the Canon LBP-810 on Windows 11 x64 (64-bit). It connects to the printer over USB and uses the built-in Microsoft IPP Class Driver.
+
+[Download for Windows 11 x64](https://github.com/vsbndrnk/openlbp810/releases/latest)
 
 Печать на Canon LBP-810 под Windows x64. Служба Go принимает задания Windows по IPP, а нативный адаптер передаёт их принтеру через USBPrint и libcapt.
 
