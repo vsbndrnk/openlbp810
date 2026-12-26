@@ -12,6 +12,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 
 namespace {
 using namespace std::chrono_literals;
@@ -22,12 +23,28 @@ struct Deadline {
     bool stop_requested() const { return Clock::now() >= end; }
 };
 
+struct PrinterWait : std::runtime_error {
+    int code;
+    PrinterWait(int code, const std::string& message) : std::runtime_error(message), code(code) {}
+};
+
+int waiting_reason(const Capt::ExtendedStatus& state) {
+    if ((state.Engine & Capt::JAM) != 0) return CAPT_WAIT_JAM;
+    if ((state.Engine & Capt::DOOR_OPEN) != 0) return CAPT_WAIT_COVER;
+    if ((state.Engine & Capt::NO_CARTRIDGE) != 0) return CAPT_WAIT_CARTRIDGE;
+    if ((state.Engine & Capt::NO_PRINT_PAPER) != 0) return CAPT_WAIT_MEDIA;
+    return CAPT_WAIT_READY;
+}
+
 template<class Operation>
 int guarded(CaptMessage& result, Operation operation) noexcept {
     try {
         const std::string message = operation();
         std::snprintf(result.text, sizeof(result.text), "%s", message.c_str());
         return 0;
+    } catch (const PrinterWait& e) {
+        std::snprintf(result.text, sizeof(result.text), "%s", e.what());
+        return e.code;
     } catch (const std::exception& e) {
         std::snprintf(result.text, sizeof(result.text), "%s", e.what());
     } catch (...) {
@@ -54,7 +71,7 @@ Capt::PageParams page_params(size_t size, uint32_t width, uint32_t height) {
 
 std::wstring single_printer() {
     auto devices = find_lbp810();
-    if (devices.empty()) throw std::runtime_error("Canon LBP-810 USB interface (04A9:260A) not found");
+    if (devices.empty()) throw PrinterWait(CAPT_WAIT_OFFLINE, "Canon LBP-810 USB interface (04A9:260A) not found");
     if (devices.size() != 1) throw std::runtime_error("More than one Canon LBP-810 interface found; connect only one");
     return std::move(devices.front());
 }
@@ -104,15 +121,23 @@ struct CaptPrintSession {
             (initial.Engine & ~misprint_flags) == 0 &&
             (initial.Controller & ~Capt::PRINT_REJECTED) == 0 && !initial.FatalError() &&
             initial.CheckSlotPaper(0);
-        if ((!initial.Ready() && !cleared_jam) || initial.IsPrinting() || initial.UnitReserved())
-            throw std::runtime_error("Printer is not ready or already reserved");
+        if (initial.ServiceCall())
+            throw std::runtime_error("Printer reports a service-call error");
+        if ((!cleared_jam && (!initial.Ready() || blocked(initial))) ||
+            initial.IsPrinting() || initial.UnitReserved()) {
+            std::ostringstream error;
+            error << "Waiting for Canon LBP-810. " << initial;
+            throw PrinterWait(waiting_reason(initial), error.str());
+        }
         reserved = true;
         printer.ReserveUnit();
         printer.ClearError();
         const auto ready = printer.WaitStatus(Deadline{Clock::now() + 15s},
             [](const Capt::ExtendedStatus& state) { return state.Ready() || blocked(state); }, 250ms);
+        if (ready && ready->ServiceCall()) throw std::runtime_error("Printer reports a service-call error");
         if (!ready || !ready->Ready() || blocked(*ready))
-            throw std::runtime_error("Printer is not ready after CAPT error reset");
+            throw PrinterWait(ready ? waiting_reason(*ready) : CAPT_WAIT_READY,
+                              "Printer is not ready after CAPT error reset");
         online = true;
         if (!printer.GoOnline(0)) throw std::runtime_error("Printer did not go online");
         block_size = printer.GetPrinterInfo().BlockSize;
@@ -221,10 +246,14 @@ int capt_print(const uint8_t* raster, size_t size, uint32_t width,
 
 int capt_begin_document(CaptPrintSession** session, CaptMessage* result) {
     return guarded(*result, [&] {
-        auto handle = std::make_unique<CaptPrintSession>();
-        try { handle->start(); }
-        catch (const std::ios_base::failure&) { handle->usb.check_error(); throw; }
-        *session = handle.release();
+        try {
+            auto handle = std::make_unique<CaptPrintSession>();
+            try { handle->start(); }
+            catch (const std::ios_base::failure&) { handle->usb.check_error(); throw; }
+            *session = handle.release();
+        } catch (const std::system_error& error) {
+            throw PrinterWait(CAPT_WAIT_OFFLINE, error.what());
+        }
         return std::string{};
     });
 }

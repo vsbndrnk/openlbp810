@@ -1,4 +1,4 @@
-module opencapt
+module openlbp810
 
 go 1.24
 

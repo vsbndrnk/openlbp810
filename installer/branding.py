@@ -1,4 +1,4 @@
-"""Generate the OpenCAPT wizard illustrations and setup icon."""
+"""Generate the OpenLBP 810 wizard illustrations and setup icon."""
 
 import os
 from pathlib import Path
@@ -60,7 +60,7 @@ def build(output):
     draw.rounded_rectangle((51, 135, 277, 401), radius=36, fill="#10243B", outline="#345574", width=2)
     printer(draw, 88, 174, 1.68)
     draw.rectangle((30, 48, 71, 52), fill=BLUE)
-    draw.text((30, 465), "OpenCAPT", font=font("seguisb.ttf", 43), fill=WHITE)
+    draw.text((30, 465), "OpenLBP 810", font=font("seguisb.ttf", 39), fill=WHITE)
     draw.text((31, 522), "Canon LBP-810", font=font("segoeui.ttf", 23), fill=MUTED)
     draw.line((30, 582, 298, 582), fill="#44637D", width=2)
     panel.resize((164, 314), Image.Resampling.LANCZOS).save(output / "wizard.bmp")

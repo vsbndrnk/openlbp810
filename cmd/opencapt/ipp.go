@@ -7,6 +7,7 @@ import (
 	"log"
 	"mime"
 	"net/http"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -18,7 +19,8 @@ const (
 	ippAddr        = "127.0.0.1:18631"
 	ippPath        = "/ipp/print"
 	printerURI     = "ipp://" + ippAddr + ippPath
-	printerName    = "Canon LBP-810 (OpenCAPT)"
+	appName        = "OpenLBP 810"
+	printerName    = "Canon LBP-810 (" + appName + ")"
 	documentFormat = "image/pwg-raster"
 	mediaA4        = "iso_a4_210x297mm"
 
@@ -28,6 +30,7 @@ const (
 	jobCanceled   = 7
 	jobAborted    = 8
 	jobCompleted  = 9
+	maxQueuedJobs = 4
 )
 
 type ippJob struct {
@@ -37,19 +40,36 @@ type ippJob struct {
 	done, total int
 	created     time.Time
 	canceled    bool
+	cancel      chan struct{}
+	waitReason  string
 }
+
+type queuedDocument struct {
+	job   *ippJob
+	pages []pbmPage
+}
+
+type printerWait struct {
+	reason string
+	detail string
+}
+
+func (err *printerWait) Error() string { return err.detail }
 
 type ippPrinter struct {
 	mu             sync.Mutex
 	jobs           map[int]*ippJob
 	nextID, active int
+	receiving      int
+	pending        []queuedDocument
 	send           func([]pbmPage, func() bool, func(int)) error
 	start          time.Time
 	stopping       bool
+	retryDelay     time.Duration
 }
 
 func newIPPServer(send func([]pbmPage, func() bool, func(int)) error) (*http.Server, *ippPrinter) {
-	p := &ippPrinter{jobs: make(map[int]*ippJob), send: send, start: time.Now()}
+	p := &ippPrinter{jobs: make(map[int]*ippJob), send: send, start: time.Now(), retryDelay: 2 * time.Second}
 	return &http.Server{
 		Addr: ippAddr, Handler: p, ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 120 * time.Second, WriteTimeout: 125 * time.Second, IdleTimeout: 15 * time.Second,
@@ -131,7 +151,10 @@ func (p *ippPrinter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if response.Groups != nil {
 		response.Groups = append(ipp.Groups{{Tag: ipp.TagOperationGroup, Attrs: response.Operation}}, response.Groups...)
 	}
-	log.Printf("IPP %s -> %s", ipp.Op(request.Code), ipp.Status(response.Code))
+	op := ipp.Op(request.Code)
+	if response.Code != ipp.Code(ipp.StatusOk) || (op != ipp.OpGetJobAttributes && op != ipp.OpGetPrinterAttributes && op != ipp.OpGetJobs) {
+		log.Printf("IPP %s -> %s", op, ipp.Status(response.Code))
+	}
 	w.Header().Set("Content-Type", "application/ipp")
 	if err := response.Encode(w); err != nil {
 		log.Printf("Encode IPP response: %v", err)
@@ -189,15 +212,19 @@ func (p *ippPrinter) handleIPP(req, res *ipp.Message, body *bufio.Reader) ipp.St
 		if job.state >= jobCanceled {
 			return ipp.StatusErrorNotPossible
 		}
-		job.canceled = true
-		if job.state == jobHeld {
+		if !job.canceled {
+			job.canceled = true
+			close(job.cancel)
+		}
+		if p.active != job.id && p.receiving != job.id {
 			job.state = jobCanceled
+			p.pending = slices.DeleteFunc(p.pending, func(doc queuedDocument) bool { return doc.job == job })
 		}
 	case ipp.OpPrintJob, ipp.OpCreateJob, ipp.OpSendDocument:
 		if p.stopping {
 			return ipp.StatusErrorNotAcceptingJobs
 		}
-		if p.active != 0 {
+		if op != ipp.OpCreateJob && (p.receiving != 0 || p.queuedCount() >= maxQueuedJobs) {
 			return ipp.StatusErrorBusy
 		}
 		if op == ipp.OpSendDocument {
@@ -221,7 +248,7 @@ func (p *ippPrinter) handleIPP(req, res *ipp.Message, body *bufio.Reader) ipp.St
 			}
 			p.nextID++
 			job = &ippJob{
-				id: p.nextID, state: jobHeld, created: time.Now(),
+				id: p.nextID, state: jobHeld, created: time.Now(), cancel: make(chan struct{}),
 				name: strAttr(req.Operation, "job-name", "Document"),
 				user: strAttr(req.Operation, "requesting-user-name", "local"),
 			}
@@ -231,33 +258,56 @@ func (p *ippPrinter) handleIPP(req, res *ipp.Message, body *bufio.Reader) ipp.St
 			res.Job = p.jobAttributes(job)
 			return ipp.StatusOk
 		}
-		p.active, job.state = job.id, jobPending
+		p.receiving, job.state = job.id, jobPending
 		p.mu.Unlock()
 		pages, err := decodePWG(body)
 		p.mu.Lock()
-		if err != nil || job.canceled {
-			p.active, job.state = 0, jobAborted
+		p.receiving = 0
+		if err != nil || job.canceled || p.stopping {
+			job.state = jobAborted
 			if job.canceled {
 				job.state = jobCanceled
 				return ipp.StatusErrorJobCanceled
+			}
+			if p.stopping {
+				return ipp.StatusErrorNotAcceptingJobs
 			}
 			log.Printf("Job %d raster: %v", job.id, err)
 			return ipp.StatusErrorDocumentFormatError
 		}
 		job.total = len(pages)
+		p.pending = append(p.pending, queuedDocument{job: job, pages: pages})
 		res.Job = p.jobAttributes(job)
-		go p.printJob(job, pages)
+		p.dispatch()
 	default:
 		return ipp.StatusErrorOperationNotSupported
 	}
 	return ipp.StatusOk
 }
 
-func (p *ippPrinter) printJob(job *ippJob, pages []pbmPage) {
-	p.mu.Lock()
-	job.state = jobProcessing
-	p.mu.Unlock()
+// Call these methods with p.mu held.
+func (p *ippPrinter) queuedCount() int {
+	count := len(p.pending)
+	if p.active != 0 {
+		count++
+	}
+	if p.receiving != 0 {
+		count++
+	}
+	return count
+}
 
+func (p *ippPrinter) dispatch() {
+	if p.stopping || p.active != 0 || len(p.pending) == 0 {
+		return
+	}
+	next := p.pending[0]
+	p.pending = slices.Delete(p.pending, 0, 1)
+	p.active = next.job.id
+	go p.printJob(next.job, next.pages)
+}
+
+func (p *ippPrinter) printJob(job *ippJob, pages []pbmPage) {
 	canceled := func() bool {
 		p.mu.Lock()
 		defer p.mu.Unlock()
@@ -267,12 +317,43 @@ func (p *ippPrinter) printJob(job *ippJob, pages []pbmPage) {
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		job.done = confirmed
+		job.waitReason = ""
 	}
-	err := p.send(pages, canceled, progress)
+	var err error
+	for {
+		p.mu.Lock()
+		if job.canceled || p.stopping {
+			p.mu.Unlock()
+			err = errPrintCanceled
+			break
+		}
+		job.state = jobProcessing
+		p.mu.Unlock()
+
+		err = p.send(pages, canceled, progress)
+		var wait *printerWait
+		if !errors.As(err, &wait) {
+			break
+		}
+		p.mu.Lock()
+		if job.waitReason != wait.reason {
+			log.Printf("Job %d waiting for printer: %s", job.id, wait)
+		}
+		job.state, job.waitReason = jobPending, wait.reason
+		p.mu.Unlock()
+		select {
+		case <-job.cancel:
+		case <-time.After(p.retryDelay):
+		}
+	}
 
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	defer func() { p.active = 0 }()
+	defer func() {
+		job.waitReason = ""
+		p.active = 0
+		p.dispatch()
+	}()
 	if errors.Is(err, errPrintCanceled) {
 		job.state = jobCanceled
 		return
@@ -291,6 +372,11 @@ func (p *ippPrinter) jobAttributes(j *ippJob) ipp.Attributes {
 	switch j.state {
 	case jobHeld:
 		reason = "job-data-insufficient"
+	case jobPending:
+		reason = "job-queued-for-marker"
+		if j.waitReason != "" {
+			reason = "printer-stopped"
+		}
 	case jobCanceled:
 		reason = "job-canceled-by-user"
 	case jobAborted:
@@ -329,9 +415,12 @@ func (p *ippPrinter) printerAttributes() ipp.Attributes {
 		intAttr("media-left-margin", ipp.TagInteger, 500),
 		intAttr("media-right-margin", ipp.TagInteger, 500),
 	}
-	state, jobs := 3, 0
+	state, reason := 3, "none"
 	if p.active != 0 {
-		state, jobs = 4, 1
+		state = 4
+		if why := p.jobs[p.active].waitReason; why != "" {
+			state, reason = 5, why
+		}
 	}
 	return ipp.Attributes{
 		textAttr("printer-uri-supported", ipp.TagURI, printerURI),
@@ -343,10 +432,10 @@ func (p *ippPrinter) printerAttributes() ipp.Attributes {
 		textAttr("printer-uuid", ipp.TagURI, "urn:uuid:904dd2e6-f510-4914-8bf5-cdd9dd640810"),
 		textAttr("printer-device-id", ipp.TagText, "MFG:Canon;MDL:LBP-810;CMD:PWGRaster;CLS:PRINTER;"),
 		intAttr("printer-state", ipp.TagEnum, state),
-		textAttr("printer-state-reasons", ipp.TagKeyword, "none"),
+		textAttr("printer-state-reasons", ipp.TagKeyword, reason),
 		ipp.MakeAttribute("printer-is-accepting-jobs", ipp.TagBoolean, ipp.Boolean(!p.stopping)),
 		ipp.MakeAttribute("multiple-document-jobs-supported", ipp.TagBoolean, ipp.Boolean(false)),
-		intAttr("queued-job-count", ipp.TagInteger, jobs),
+		intAttr("queued-job-count", ipp.TagInteger, p.queuedCount()),
 		intAttr("printer-up-time", ipp.TagInteger, int(time.Since(p.start).Seconds())+1),
 		intAttr("pages-per-minute", ipp.TagInteger, 8),
 		textAttr("charset-configured", ipp.TagCharset, "utf-8"),

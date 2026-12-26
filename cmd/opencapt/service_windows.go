@@ -50,7 +50,7 @@ func (windowsPrintService) Execute(_ []string, controls <-chan svc.ChangeRequest
 	go func() { exited <- server.Serve(listener) }()
 	running := svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
 	states <- running
-	log.Printf("OpenCAPT %s service started at %s", appVersion, ippAddr)
+	log.Printf("%s %s service started at %s", appName, appVersion, ippAddr)
 
 	for {
 		select {

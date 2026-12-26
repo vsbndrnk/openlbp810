@@ -1,15 +1,15 @@
 #ifndef AppVersion
-  #define AppVersion "0.1.0"
+  #define AppVersion "0.1.1"
 #endif
 
 [Setup]
 AppId={{913E6CEC-3D2F-4F4F-9C3F-EE5D27A62129}
-AppName=OpenCAPT
+AppName=OpenLBP 810
 AppVersion={#AppVersion}
-AppVerName=OpenCAPT {#AppVersion}
-AppPublisher=OpenCAPT
+AppVerName=OpenLBP 810 {#AppVersion}
+AppPublisher=OpenLBP 810
 DefaultDirName={autopf}\OpenCAPT
-DefaultGroupName=OpenCAPT
+DefaultGroupName=OpenLBP 810
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
@@ -17,7 +17,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.22000
 PrivilegesRequired=admin
-UninstallDisplayIcon={app}\OpenCAPT.ico
+UninstallDisplayIcon={app}\OpenLBP810.ico
 SetupIconFile=..\build\installer-assets\setup.ico
 WizardStyle=modern
 WizardImageFile=..\build\installer-assets\wizard.bmp
@@ -28,48 +28,48 @@ SolidCompression=yes
 CloseApplications=no
 RestartApplications=no
 OutputDir=..\build\installer
-OutputBaseFilename=OpenCAPT-Setup-{#AppVersion}-x64
+OutputBaseFilename=OpenLBP810-Setup-{#AppVersion}-x64
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [CustomMessages]
-english.WelcomeTitle=Set up OpenCAPT
-english.WelcomeText=Print to the Canon LBP-810 from Chrome, Word, and other Windows apps.%n%nOpenCAPT runs in the background. You can connect the printer before or after setup.
-english.ReadyTitle=Ready to install OpenCAPT
-english.ReadyText=Setup will start the OpenCAPT service and add the Canon LBP-810 to Windows using the built-in Microsoft IPP Class Driver.
-english.FinishText=Choose Canon LBP-810 (OpenCAPT) in your application's Print dialog.
+english.WelcomeTitle=Set up OpenLBP 810
+english.WelcomeText=Print to the Canon LBP-810 from Chrome, Word, and other Windows apps.%n%nOpenLBP 810 runs in the background. You can connect the printer before or after setup.
+english.ReadyTitle=Ready to install OpenLBP 810
+english.ReadyText=Setup will start the OpenLBP 810 service and add the Canon LBP-810 to Windows using the built-in Microsoft IPP Class Driver.
+english.FinishText=Choose Canon LBP-810 (OpenLBP 810) in your application's Print dialog.
 english.OpenPrinters=Open Printers & scanners
-english.Busy=OpenCAPT has jobs in the Windows print queue. Let them finish before continuing.
-english.PortInUse=Another program is using OpenCAPT's local port 18631.
-english.SetupFailed=OpenCAPT files were installed, but Windows printer setup did not finish.
-english.UninstallFailed=OpenCAPT could not be stopped or removed. Uninstall has been canceled.
-english.WrongFolder=Install OpenCAPT to its default Program Files folder.
-english.Conflict=An existing service or printer with the OpenCAPT name has a different configuration.
-russian.WelcomeTitle=Установка OpenCAPT
-russian.WelcomeText=Печатайте на Canon LBP-810 из Chrome, Word и других приложений Windows.%n%nOpenCAPT работает в фоне. Принтер можно подключить до или после установки.
-russian.ReadyTitle=Готово к установке OpenCAPT
-russian.ReadyText=Мастер запустит службу OpenCAPT и добавит Canon LBP-810 в Windows через встроенный драйвер Microsoft IPP Class Driver.
-russian.FinishText=Выберите Canon LBP-810 (OpenCAPT) в диалоге печати приложения.
+english.Busy=OpenLBP 810 has jobs in the Windows print queue. Let them finish before continuing.
+english.PortInUse=Another program is using OpenLBP 810's local port 18631.
+english.SetupFailed=OpenLBP 810 files were installed, but Windows printer setup did not finish.
+english.UninstallFailed=OpenLBP 810 could not be stopped or removed. Uninstall has been canceled.
+english.WrongFolder=Install OpenLBP 810 to its default Program Files folder.
+english.Conflict=An existing service or printer with the OpenLBP 810 name has a different configuration.
+russian.WelcomeTitle=Установка OpenLBP 810
+russian.WelcomeText=Печатайте на Canon LBP-810 из Chrome, Word и других приложений Windows.%n%nOpenLBP 810 работает в фоне. Принтер можно подключить до или после установки.
+russian.ReadyTitle=Готово к установке OpenLBP 810
+russian.ReadyText=Мастер запустит службу OpenLBP 810 и добавит Canon LBP-810 в Windows через встроенный драйвер Microsoft IPP Class Driver.
+russian.FinishText=Выберите Canon LBP-810 (OpenLBP 810) в диалоге печати приложения.
 russian.OpenPrinters=Открыть «Принтеры и сканеры»
-russian.Busy=В очереди OpenCAPT есть задания. Дождитесь окончания печати и продолжите.
-russian.PortInUse=Локальный порт OpenCAPT 18631 занят другой программой.
-russian.SetupFailed=Файлы OpenCAPT установлены, но Windows не завершила настройку принтера.
-russian.UninstallFailed=Не удалось остановить или удалить OpenCAPT. Удаление отменено.
-russian.WrongFolder=Установите OpenCAPT в папку по умолчанию в Program Files.
-russian.Conflict=Служба или принтер с именем OpenCAPT уже существует с другой конфигурацией.
+russian.Busy=В очереди OpenLBP 810 есть задания. Дождитесь окончания печати и продолжите.
+russian.PortInUse=Локальный порт OpenLBP 810 18631 занят другой программой.
+russian.SetupFailed=Файлы OpenLBP 810 установлены, но Windows не завершила настройку принтера.
+russian.UninstallFailed=Не удалось остановить или удалить OpenLBP 810. Удаление отменено.
+russian.WrongFolder=Установите OpenLBP 810 в папку по умолчанию в Program Files.
+russian.Conflict=Служба или принтер с именем OpenLBP 810 уже существует с другой конфигурацией.
 
 [Files]
 Source: "..\build\opencapt.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\build\installer-assets\setup.ico"; DestDir: "{app}"; DestName: "OpenCAPT.ico"; Flags: ignoreversion
-Source: "..\LICENSE"; DestDir: "{app}\licenses"; DestName: "OpenCAPT-LICENSE.txt"; Flags: ignoreversion
+Source: "..\build\installer-assets\setup.ico"; DestDir: "{app}"; DestName: "OpenLBP810.ico"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}\licenses"; DestName: "OpenLBP810-LICENSE.txt"; Flags: ignoreversion
 Source: "THIRD-PARTY-NOTICES.md"; DestDir: "{app}\licenses"; Flags: ignoreversion
 Source: "..\build\installer-assets\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\Canon LBP-810"; Filename: "{win}\explorer.exe"; Parameters: "ms-settings:printers"; IconFilename: "{app}\OpenCAPT.ico"
-Name: "{group}\{cm:UninstallProgram,OpenCAPT}"; Filename: "{uninstallexe}"
+Name: "{group}\Canon LBP-810"; Filename: "{win}\explorer.exe"; Parameters: "ms-settings:printers"; IconFilename: "{app}\OpenLBP810.ico"
+Name: "{group}\{cm:UninstallProgram,OpenLBP 810}"; Filename: "{uninstallexe}"
 
 [Run]
 Filename: "ms-settings:printers"; Description: "{cm:OpenPrinters}"; Flags: shellexec postinstall skipifsilent unchecked; Check: SetupSucceeded
@@ -118,9 +118,13 @@ end;
 
 function CheckQueue: String;
 begin
-  Result := '$q=Get-Printer -Name ''Canon LBP-810 (OpenCAPT)'' -ErrorAction SilentlyContinue; ' +
-    'if ($q -and $q.DriverName -ne ''Microsoft IPP Class Driver'') { exit 23 }; ' +
-    'if ($q -and (Get-PrintJob -PrinterName $q.Name)) { exit 21 }; ';
+  Result := '$name=''Canon LBP-810 (OpenLBP 810)''; ' +
+    '$q=Get-Printer -Name $name -ErrorAction SilentlyContinue; ' +
+    '$legacy=Get-Printer -Name ''Canon LBP-810 (OpenCAPT)'' -ErrorAction SilentlyContinue; ' +
+    'if ($q -and $legacy) { exit 23 }; ' +
+    'foreach ($entry in @($q,$legacy)) { if ($entry) { ' +
+    'if ($entry.DriverName -ne ''Microsoft IPP Class Driver'') { exit 23 }; ' +
+    'if (Get-PrintJob -PrinterName $entry.Name) { exit 21 } } }; ';
 end;
 
 function CheckService: String;
@@ -194,15 +198,16 @@ begin
     Exit;
   if RunPS(CheckQueue + CheckService +
     'if (!(Get-Service -Name OpenCAPT -ErrorAction SilentlyContinue)) { ' +
-    'New-Service -Name OpenCAPT -DisplayName ''OpenCAPT Print Service'' ' +
-    '-Description ''Local IPP printing for Canon LBP-810'' -BinaryPathName $binary -StartupType Automatic | Out-Null }; ' +
+    'New-Service -Name OpenCAPT -DisplayName ''OpenLBP 810 Print Service'' ' +
+    '-Description ''Local IPP printing for Canon LBP-810'' -BinaryPathName $binary -StartupType Automatic | Out-Null ' +
+    '} else { Set-Service -Name OpenCAPT -DisplayName ''OpenLBP 810 Print Service'' -StartupType Automatic }; ' +
     'Start-Service -Name OpenCAPT; ' +
     '$service=Get-CimInstance Win32_Service -Filter (''Name='' + [char]39 + ''OpenCAPT'' + [char]39); ' +
     'for ($n=0; $n -lt 30; $n++) { ' +
     '$listen=Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 18631 -State Listen -ErrorAction SilentlyContinue; ' +
     'if ($listen.OwningProcess -eq $service.ProcessId -and $service.ProcessId -ne 0) { break }; Start-Sleep -Milliseconds 250 }; ' +
     'if ($listen.OwningProcess -ne $service.ProcessId -or $service.ProcessId -eq 0) { throw ''OpenCAPT IPP service did not start'' }; ' +
-    '$name=''Canon LBP-810 (OpenCAPT)''; if (!(Get-Printer -Name $name -ErrorAction SilentlyContinue)) { ' +
+    'if ($legacy) { Rename-Printer -Name $legacy.Name -NewName $name } elseif (!$q) { ' +
     'Add-Printer -Name $name -IppURL ''http://127.0.0.1:18631/ipp/print''; ' +
     'Set-Content -LiteralPath ' + PSString(ExpandConstant('{app}\queue-owned')) + ' -Value $name }', Detail) <> 0 then
   begin
@@ -225,7 +230,7 @@ begin
     '$s=Get-Service -Name OpenCAPT -ErrorAction SilentlyContinue; ' +
     'if ($s -and $s.Status -ne ''Stopped'') { Stop-Service -Name OpenCAPT }; ' +
     'if (Test-Path -LiteralPath ' + PSString(ExpandConstant('{app}\queue-owned')) +
-    ') { if ($q) { Remove-Printer -Name $q.Name } }; ' +
+    ') { if ($q) { Remove-Printer -Name $q.Name } elseif ($legacy) { Remove-Printer -Name $legacy.Name } }; ' +
     'if ($s) { sc.exe delete OpenCAPT | Out-Null; if ($LASTEXITCODE -ne 0) { throw ''OpenCAPT service deletion failed'' } }', Detail);
   Result := Code = 0;
   if Code = 21 then

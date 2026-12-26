@@ -10,6 +10,15 @@ typedef struct {
     char text[1024];
 } CaptMessage;
 
+enum {
+    CAPT_WAIT_READY = 2,
+    CAPT_WAIT_MEDIA = 3,
+    CAPT_WAIT_JAM = 4,
+    CAPT_WAIT_COVER = 5,
+    CAPT_WAIT_OFFLINE = 6,
+    CAPT_WAIT_CARTRIDGE = 7,
+};
+
 int capt_devices(CaptMessage* result);
 int capt_status(CaptMessage* result);
 int capt_check_raster(const uint8_t* raster, size_t size, uint32_t width,

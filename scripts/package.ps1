@@ -1,5 +1,5 @@
 param(
-    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version = '0.1.0',
+    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$Version = '0.1.1',
     [string]$InnoCompiler,
     [string]$Python
 )
@@ -49,10 +49,10 @@ try {
     Copy-Item -Force -LiteralPath (Join-Path $windows 'LICENSE') -Destination (Join-Path $notices 'x-sys-LICENSE.txt')
     Copy-Item -Force -LiteralPath 'vendor/libcapt/LICENSE' -Destination (Join-Path $notices 'libcapt-LICENSE.txt')
     Copy-Item -Force -Path 'installer/licenses/*.txt' -Destination $notices
-    & $InnoCompiler "/DAppVersion=$Version" (Join-Path $root 'installer/OpenCAPT.iss')
+    & $InnoCompiler "/DAppVersion=$Version" (Join-Path $root 'installer/OpenLBP810.iss')
     if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed' }
 
-    $setup = Join-Path $root "build/installer/OpenCAPT-Setup-$Version-x64.exe"
+    $setup = Join-Path $root "build/installer/OpenLBP810-Setup-$Version-x64.exe"
     $hash = (Get-FileHash -LiteralPath $setup).Hash.ToLowerInvariant()
     "$hash  $([IO.Path]::GetFileName($setup))" | Set-Content -LiteralPath "$setup.sha256" -Encoding ascii
     Get-Item -LiteralPath $setup | Select-Object FullName, Length

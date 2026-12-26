@@ -5,11 +5,81 @@ import (
 	"encoding/binary"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 	"time"
 
 	ipp "github.com/OpenPrinting/goipp"
 )
+
+func TestIPPWaitsAndResumesFIFO(t *testing.T) {
+	firstWait := make(chan struct{}, 1)
+	ready := make(chan struct{})
+	completed := make(chan byte, 2)
+	p := &ippPrinter{
+		jobs: make(map[int]*ippJob), start: time.Now(), retryDelay: 10 * time.Millisecond,
+		send: func(pages []pbmPage, _ func() bool, progress func(int)) error {
+			select {
+			case <-ready:
+				completed <- pages[0].raster[0]
+				progress(1)
+				return nil
+			default:
+				select {
+				case firstWait <- struct{}{}:
+				default:
+				}
+				return &printerWait{reason: "media-empty", detail: "Out of paper"}
+			}
+		},
+	}
+	p.mu.Lock()
+	for id := 1; id <= 3; id++ {
+		job := &ippJob{id: id, state: jobPending, total: 1, cancel: make(chan struct{})}
+		p.jobs[id] = job
+		p.pending = append(p.pending, queuedDocument{job, []pbmPage{{raster: []byte{byte(id)}}}})
+	}
+	p.dispatch()
+	p.mu.Unlock()
+	select {
+	case <-firstWait:
+	case <-time.After(time.Second):
+		t.Fatal("job never reached printer")
+	}
+	deadline := time.After(time.Second)
+	for {
+		p.mu.Lock()
+		waiting := p.jobs[1].state == jobPending && p.jobs[1].waitReason == "media-empty"
+		count := p.queuedCount()
+		p.mu.Unlock()
+		if waiting && count == 3 {
+			break
+		}
+		select {
+		case <-deadline:
+			t.Fatal("job did not remain queued while printer was unavailable")
+		case <-time.After(time.Millisecond):
+		}
+	}
+	cancel := ipp.NewRequest(ipp.DefaultVersion, ipp.OpCancelJob, 9)
+	cancel.Operation = ipp.Attributes{intAttr("job-id", ipp.TagInteger, 2)}
+	if got := p.handleIPP(cancel, ipp.NewResponse(ipp.DefaultVersion, ipp.StatusOk, 9), nil); got != ipp.StatusOk {
+		t.Fatalf("cancel returned %s", got)
+	}
+	close(ready)
+	var order []byte
+	for range 2 {
+		select {
+		case id := <-completed:
+			order = append(order, id)
+		case <-time.After(time.Second):
+			t.Fatalf("printing did not resume: %v", order)
+		}
+	}
+	if !reflect.DeepEqual(order, []byte{1, 3}) {
+		t.Fatalf("expected FIFO with the canceled job skipped, got %v", order)
+	}
+}
 
 func TestIPPPrintJob(t *testing.T) {
 	printed := make(chan pbmPage, 2)

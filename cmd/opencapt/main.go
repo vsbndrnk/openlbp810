@@ -31,7 +31,7 @@ func nativeResult(code C.int, message *C.CaptMessage, out io.Writer) error {
 }
 
 var nativeRevision = "unknown"
-var appVersion = "0.1.0-dev"
+var appVersion = "0.1.1-dev"
 
 func run(args []string, out io.Writer) error {
 	usage := errors.New("usage: opencapt version | devices | status | print [--dry-run] <page.pbm> | serve [--dry-run] | service")
@@ -41,7 +41,7 @@ func run(args []string, out io.Writer) error {
 	var message C.CaptMessage
 	switch args[0] {
 	case "version":
-		_, err := fmt.Fprintf(out, "OpenCAPT %s (native %s)\n", appVersion, nativeRevision)
+		_, err := fmt.Fprintf(out, "%s %s (native %s)\n", appName, appVersion, nativeRevision)
 		return err
 	case "devices":
 		return nativeResult(C.capt_devices(&message), &message, out)
@@ -119,7 +119,11 @@ func sendDocument(pages []pbmPage, dryRun bool, out io.Writer, canceled func() b
 
 	var message C.CaptMessage
 	var session *C.CaptPrintSession
-	if err := nativeResult(C.capt_begin_document(&session, &message), &message, out); err != nil {
+	code := C.capt_begin_document(&session, &message)
+	if reason := nativeWaitReason(code); reason != "" {
+		return &printerWait{reason: reason, detail: C.GoString(&message.text[0])}
+	}
+	if err := nativeResult(code, &message, out); err != nil {
 		return err
 	}
 	defer C.capt_close_document(session)
@@ -142,7 +146,7 @@ func sendDocument(pages []pbmPage, dryRun bool, out io.Writer, canceled func() b
 		log.Printf("CAPT page %d/%d transferred in %s (%d confirmed)", submitted, len(pages),
 			time.Since(start).Round(time.Millisecond), confirmed)
 	}
-	code := C.capt_finish_document(session, &confirmed, &message)
+	code = C.capt_finish_document(session, &confirmed, &message)
 	progress(int(confirmed))
 	if err := nativeResult(code, &message, out); err != nil {
 		return err
@@ -151,6 +155,25 @@ func sendDocument(pages []pbmPage, dryRun bool, out io.Writer, canceled func() b
 		return errPrintCanceled
 	}
 	return nil
+}
+
+func nativeWaitReason(code C.int) string {
+	switch code {
+	case C.CAPT_WAIT_READY:
+		return "other"
+	case C.CAPT_WAIT_MEDIA:
+		return "media-empty"
+	case C.CAPT_WAIT_JAM:
+		return "media-jam"
+	case C.CAPT_WAIT_COVER:
+		return "door-open"
+	case C.CAPT_WAIT_OFFLINE:
+		return "connecting-to-device"
+	case C.CAPT_WAIT_CARTRIDGE:
+		return "marker-supply-empty"
+	default:
+		return ""
+	}
 }
 
 func main() {
